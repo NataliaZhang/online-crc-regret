@@ -2,7 +2,7 @@
 
 Code for the experiments of the paper
 
-> Christopher Yeh, Natalia Zhang, Yisong Yue, and Adam Wierman. *Online Conformal Risk Control with Regret Guarantees via Constrained Online Optimization.* arXiv, 2026.
+> Christopher Yeh, Natalia Zhang, Yisong Yue, and Adam Wierman. *Online Conformal Risk Control with Regret Guarantees via Constrained Online Optimization.*, 2026.
 
 <!-- TODO after the arXiv release:
   1. Link the paper in the citation line above (https://arxiv.org/abs/<id>).
