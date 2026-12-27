@@ -5,6 +5,7 @@
     coco.py           COCO
     cc.py             CC
     rucc.py           RUCC
+    cost_ogd.py       cost-only OGD
     oce.py            CVaR disutility and the OCE threshold learner
     metrics.py        empirical CVaR
 """

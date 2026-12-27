@@ -1,10 +1,11 @@
-"""The baselines (src/cc.py, src/rucc.py, src/coco.py) and the empirical CVaR
+"""The baselines (src/cc.py, src/rucc.py, src/coco.py, src/cost_ogd.py) and the empirical CVaR
 (src/metrics.py), against the updates stated in the paper (Appendix A)."""
 import numpy as np
 import pytest
 
 from src.cc import CC
 from src.coco import COCO, project_ball
+from src.cost_ogd import CostOGD
 from src.metrics import empirical_cvar, empirical_cvar_grid, running_cvar
 from src.rucc import RUCC
 
@@ -56,6 +57,28 @@ def test_coco_update():
         acc += float(h @ h)
         x = project_ball(x - D / np.sqrt(2.0 * acc) * h, radius)
         np.testing.assert_allclose(alg.step(gf, L, gL), x, rtol=1e-12, atol=1e-14)
+
+
+def test_cost_ogd_update():
+    """Cost-only OGD: x_{t+1} = Proj_X(x_t - eta_t grad ell_t(x_t)) with
+    eta_t = c D / sqrt(2 (g0 + sum_{s<=t} ||grad ell_s||^2)); X = [0, 1] with D = 1
+    for a scalar, the ball for a vector. The safety feedback is ignored."""
+    rng = np.random.default_rng(3)
+    alg, x, acc = CostOGD(0.1, 0.25), 0.1, 1e-3
+    for _ in range(25):
+        g = float(rng.normal())
+        acc += g * g
+        x = min(max(x - 0.25 / np.sqrt(2.0 * acc) * g, 0.0), 1.0)
+        alg.step(g, float(rng.uniform()), float(rng.normal()))
+        assert alg.lam == pytest.approx(x, abs=1e-15)
+    x0 = rng.normal(size=3) * 5
+    alg, x, acc = CostOGD(x0, 4.0, D=10.0, radius=2.0), project_ball(x0, 2.0), 1e-3
+    for _ in range(25):
+        g = rng.normal(size=3)
+        acc += float(g @ g)
+        x = project_ball(x - 4.0 * 10.0 / np.sqrt(2.0 * acc) * g, 2.0)
+        alg.step(g, 1.0, rng.normal(size=3))
+        np.testing.assert_allclose(alg.lam, x, rtol=1e-12, atol=1e-14)
 
 
 def test_empirical_cvar_is_the_rockafellar_uryasev_minimum():

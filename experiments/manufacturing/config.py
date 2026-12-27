@@ -24,6 +24,11 @@ P_MIN, P_MAX = 1.0, 3.0
 G_ELL = 2.0 * LAM_MAX
 G_L = P_MAX / LAM_MAX
 
+# --- cost-only OGD (both targets; the same runs, scored by mean risk and by CVaR) ---
+COST_OGD = dict(lam_init=0.1,       # lambda_1
+                step_mult=0.25,     # eta_t = 0.25 / sqrt(2 sum_{s<=t} ell_s'(lambda_s)^2),
+                grad_sq_init=1e-3)  #   the sum initialized at 1e-3
+
 # --- mean target -----------------------------------------------------------
 MEAN = dict(
     cc_eta=0.1,                      # CC, lambda_1 ~ U[0, 1]
@@ -34,7 +39,7 @@ MEAN = dict(
     anytime_lam_init=0.1,            # Anytime COCO
     anytime_rate_scale=1.0,
     anytime_grad_sq_init=0.1,
-    tightened_gamma=0.04885524516085769,   # Tightened Anytime COCO: margin gamma (0.04886)
+    tightened_gamma=0.04,                  # Tightened Anytime COCO: margin gamma (target alpha - gamma = 0.01)
     tightened_rate_scale=100.0,            #   other settings as Anytime COCO
 )
 
@@ -47,8 +52,11 @@ CVAR = dict(
     buffered_buffer_exp=0.25,        # OCE Buffered OGD: buffer T^(-1/4)
     budget_scale=2.0,                # OCE Buffered OGD-V: v(T) = floor(2 sqrt(T)) = 89,
     budget_exp=0.5,                  #   buffer sqrt((v(T) + 1) / T)
-    anytime_lam_init=0.1,            # OCE Anytime COCO
+    anytime_lam_init=0.1,            # OCE Anytime COCO (and Anytime COCO, below)
     anytime_rate_scale=100.0,
     anytime_grad_sq_init=0.01,
     threshold_S=(0.0, 1.0),          # OCE threshold domain S; margin gamma = ALPHA / sqrt(T)
 )
+# Figure 1(b) also shows the base algorithms Buffered OGD and Anytime COCO, run
+# at the settings of their OCE versions above against the raw constraint
+# L_t <= ALPHA (Anytime COCO with G = max(G_ELL, G_L)), scored by CVaR.

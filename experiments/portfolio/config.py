@@ -16,9 +16,18 @@ BUDGET_SCALE = 2.0       # OCE Buffered OGD-V: v(T) = floor(2 sqrt(T)) = 186,
 BUDGET_EXP = 0.5         #   buffer sqrt((v(T) + 1) / T)
 THRESHOLD_S = (-0.5, 0.5)   # OCE threshold domain S; margin gamma = ALPHA / sqrt(T)
 
-# OCE Anytime COCO
+# OCE Anytime COCO (and Anytime COCO, below)
 ANYTIME_RATE_SCALE = 30.0
 ANYTIME_GRAD_SQ_INIT = 0.1
+
+# Figure 1(d) also shows the base algorithms Buffered OGD and Anytime COCO, run
+# at the settings of their OCE versions against the raw constraint L_t <= ALPHA
+# (Anytime COCO with G = max(G_ell, G_L)), scored by CVaR.
+
+# Cost-only OGD: eta_t = 0.25 / sqrt(2 sum_{s<=t} ell_s'(lambda_s)^2), the sum
+# initialized at 1e-3; starts at LAM_INIT
+COST_OGD_STEP_MULT = 0.25
+COST_OGD_GRAD_SQ_INIT = 1e-3
 
 # RUCC
 RUCC_STEP = 0.05

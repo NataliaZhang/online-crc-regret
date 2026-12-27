@@ -16,8 +16,9 @@ from pathlib import Path
 
 import numpy as np
 
-from src.anytime_coco import OCEAnytimeCOCO
+from src.anytime_coco import AnytimeCOCO, OCEAnytimeCOCO
 from src.buffered_ogd import BufferedOGD
+from src.cost_ogd import CostOGD
 from src.metrics import empirical_cvar, empirical_cvar_grid, running_cvar
 from src.oce import OCEThreshold
 from src.rucc import RUCC
@@ -97,6 +98,8 @@ def rollout(env, alg, kind):
         L[t], lam_played[t] = loss, lam
         if kind == "safety_only":
             alg.step(loss)
+        elif kind == "cost_only":
+            alg.step(env.decision_grad(t, lam))
         elif kind == "buffered":
             alg.step(env.decision_grad(t, lam), env.safety_fn(t))
         else:
@@ -129,19 +132,25 @@ def methods(env):
         return OCEThreshold(C.BETA, *C.THRESHOLD_S, C.ALPHA, gamma)
 
     G_ell, G_L = env.lipschitz()
+    anytime = dict(D=1.0, project=lambda x: np.clip(x, 0.0, 1.0), x_init=[C.LAM_INIT],
+                   rate_scale=C.ANYTIME_RATE_SCALE, grad_sq_init=C.ANYTIME_GRAD_SQ_INIT)
     return {
+        # base algorithms at their OCE versions' settings, on the raw constraint L_t <= alpha
+        "buffered_ogd": ("buffered", BufferedOGD(
+            1.0, C.ALPHA, eta, buffer, lam_init=min(C.LAM_INIT, 1.0 - buffer))),
+        "anytime_coco": ("coco", AnytimeCOCO(C.ALPHA, max(G_ell, G_L), **anytime)),
         "oce_buffered_ogd": ("buffered", BufferedOGD(
             1.0, C.ALPHA, eta, buffer, lam_init=min(C.LAM_INIT, 1.0 - buffer),
             threshold=threshold())),
         "oce_buffered_ogd_v": ("buffered", BufferedOGD(
             1.0, C.ALPHA, eta, buffer_v, budget=budget, lam_init=min(C.LAM_INIT, 1.0 - buffer_v),
             threshold=threshold())),
-        "oce_anytime_coco": ("coco", OCEAnytimeCOCO(
-            C.ALPHA, threshold(), G_ell=G_ell, G_L=G_L, D=1.0,
-            project=lambda x: np.clip(x, 0.0, 1.0), x_init=[C.LAM_INIT],
-            rate_scale=C.ANYTIME_RATE_SCALE, grad_sq_init=C.ANYTIME_GRAD_SQ_INIT)),
+        "oce_anytime_coco": ("coco", OCEAnytimeCOCO(C.ALPHA, threshold(), G_ell=G_ell, G_L=G_L,
+                                                    **anytime)),
         "rucc": ("safety_only", RUCC(0.0, 1.0, *C.RUCC_RANGE, C.ALPHA, C.BETA, C.RUCC_STEP,
                                      C.LAM_INIT)),
+        "cost_ogd": ("cost_only", CostOGD(C.LAM_INIT, C.COST_OGD_STEP_MULT,
+                                          grad_sq_init=C.COST_OGD_GRAD_SQ_INIT)),
     }
 
 

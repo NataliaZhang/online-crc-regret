@@ -10,8 +10,9 @@ features u_t = (phi(z_t), 1); with a_t(lambda) = <lambda, u_t>,
 
 Writes results/fraud.npz: per-seed empirical risk (1/T) sum_t L_t and
 cumulative decision loss, the per-round averages (mean over seeds), the
-ROC of the prequential scores, and per seed the number of rounds on which
-the Anytime COCO variants hit their exponent guard (0 for other methods).
+ROC of the prequential scores, the false- and true-positive rates of
+flagging score >= 1/2, and per seed the number of rounds on which the
+Anytime COCO variants hit their exponent guard (0 for other methods).
 """
 import argparse
 import time
@@ -23,13 +24,14 @@ from joblib import Parallel, delayed
 from src.anytime_coco import AnytimeCOCO
 from src.cc import CC
 from src.coco import COCO, project_ball
+from src.cost_ogd import CostOGD
 
 from . import config as C
 from .data import build_stream, load_csv
 from .network import frozen_features, train_hidden_layer
 
 RESULTS_DIR = Path(__file__).resolve().parents[2] / "results"
-METHODS = ("anytime_coco", "tightened_anytime_coco", "coco", "cc")
+METHODS = ("anytime_coco", "tightened_anytime_coco", "coco", "cc", "cost_ogd")
 #: false-positive rates at which the ROC curves are averaged over seeds
 FPR_GRID = np.concatenate([[0.0], np.logspace(-5, 0, 400)])
 
@@ -82,6 +84,9 @@ def build_method(key, lam_1):
         return AnytimeCOCO(C.ALPHA, G, C.ANYTIME_D, project, lam_1,
                            rate_scale=C.TIGHTENED_RATE_SCALE,
                            grad_sq_init=C.ANYTIME_GRAD_SQ_INIT, gamma=C.TIGHTENED_GAMMA)
+    if key == "cost_ogd":
+        return CostOGD(lam_1, C.COST_OGD_STEP_MULT, D=C.COST_OGD_D, radius=C.RADIUS,
+                       grad_sq_init=C.COST_OGD_GRAD_SQ_INIT)
     return CCOnSegment(lam_1)
 
 
@@ -120,12 +125,13 @@ def run_seed(seed):
                 cost_curve.append(cum_ell)
                 safety_curve.append(cum_L)
         fpr, tpr, auc = roc(scores, y)
+        flagged = scores >= C.FLAG_THRESHOLD
         out[key] = {"risk": cum_L / T, "cum_decision": cum_ell,
                     "rounds": np.asarray(rounds, dtype=float),
                     "avg_decision": np.asarray(cost_curve) / np.asarray(rounds),
                     "avg_safety": np.asarray(safety_curve) / np.asarray(rounds),
-                    "tpr": np.interp(FPR_GRID, fpr, tpr), "auc": auc,
-                    "soft_fpr": scores[y == 0].mean(), "soft_tpr": scores[y == 1].mean(),
+                    "roc_tpr": np.interp(FPR_GRID, fpr, tpr), "auc": auc,
+                    "fpr": flagged[y == 0].mean(), "tpr": flagged[y == 1].mean(),
                     "exponent_clips": getattr(alg, "n_exponent_clips", 0)}
     return out
 
@@ -141,11 +147,11 @@ def main(argv=None):
         runs = [res[key] for res in per_seed]
         out[f"{key}/rounds"] = runs[0]["rounds"]
         out["T"] = int(runs[0]["rounds"][-1])
-        for name in ("risk", "cum_decision", "auc", "soft_fpr", "soft_tpr", "exponent_clips"):
+        for name in ("risk", "cum_decision", "auc", "fpr", "tpr", "exponent_clips"):
             out[f"{key}/{name}"] = np.array([r[name] for r in runs])
         for name in ("avg_decision", "avg_safety"):
             out[f"{key}/{name}"] = np.mean([r[name] for r in runs], axis=0)
-        out[f"{key}/tpr_mean"] = np.mean([r["tpr"] for r in runs], axis=0)
+        out[f"{key}/tpr_mean"] = np.mean([r["roc_tpr"] for r in runs], axis=0)
     RESULTS_DIR.mkdir(exist_ok=True)
     path = RESULTS_DIR / "fraud.npz"
     np.savez_compressed(path, **out)

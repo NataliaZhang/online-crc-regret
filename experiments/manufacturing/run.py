@@ -18,6 +18,7 @@ from joblib import Parallel, delayed
 from src.anytime_coco import AnytimeCOCO, OCEAnytimeCOCO
 from src.buffered_ogd import BufferedOGD
 from src.cc import CC
+from src.cost_ogd import CostOGD
 from src.metrics import empirical_cvar, running_cvar
 from src.oce import OCEThreshold
 from src.rucc import RUCC
@@ -70,6 +71,8 @@ def rollout(alg, kind, r, p):
         L[t], ell[t], lam_played[t] = loss, decision_loss(lam, r[t]), lam
         if kind == "safety_only":
             alg.step(loss)
+        elif kind == "cost_only":
+            alg.step(decision_grad(lam, r[t]))
         elif kind == "buffered":
             alg.step(decision_grad(lam, r[t]), lambda x, p_t=p[t]: safety_loss(x, p_t))
         else:
@@ -88,6 +91,12 @@ def uniform_init(rng, upper):
 
 
 # --- methods ----------------------------------------------------------------
+
+def cost_ogd():
+    s = C.COST_OGD
+    return ("cost_only", CostOGD(s["lam_init"], s["step_mult"], D=C.LAM_MAX,
+                                 grad_sq_init=s["grad_sq_init"]))
+
 
 def mean_target_methods(run):
     s = C.MEAN
@@ -110,6 +119,7 @@ def mean_target_methods(run):
         "tightened_anytime_coco": ("coco", AnytimeCOCO(rate_scale=s["tightened_rate_scale"],
                                                        gamma=s["tightened_gamma"], **anytime)),
         "cc": ("safety_only", CC(C.ALPHA, s["cc_eta"], cc_init)),
+        "cost_ogd": cost_ogd(),
     }
 
 
@@ -132,19 +142,24 @@ def cvar_target_methods(run):
     cc_init = uniform_init(rng, C.LAM_MAX)
     buf_init = uniform_init(rng, C.LAM_MAX - buffer)
     buf_v_init = uniform_init(rng, C.LAM_MAX - buffer_v)
+    anytime = dict(D=C.LAM_MAX, project=project_unit_box, x_init=[s["anytime_lam_init"]],
+                   rate_scale=s["anytime_rate_scale"], grad_sq_init=s["anytime_grad_sq_init"])
     return {
+        # base algorithms at their OCE versions' settings, on the raw constraint L_t <= alpha
+        "buffered_ogd": ("buffered", BufferedOGD(C.LAM_MAX, C.ALPHA, eta, buffer,
+                                                 lam_init=buf_init)),
+        "anytime_coco": ("coco", AnytimeCOCO(C.ALPHA, max(C.G_ELL, C.G_L), **anytime)),
         "oce_buffered_ogd": ("buffered", BufferedOGD(C.LAM_MAX, C.ALPHA, eta, buffer,
                                                      lam_init=buf_init, threshold=threshold())),
         "oce_buffered_ogd_v": ("buffered", BufferedOGD(C.LAM_MAX, C.ALPHA, eta, buffer_v,
                                                        budget=budget, lam_init=buf_v_init,
                                                        threshold=threshold())),
-        "oce_anytime_coco": ("coco", OCEAnytimeCOCO(
-            C.ALPHA, threshold(), G_ell=C.G_ELL, G_L=C.G_L, D=C.LAM_MAX,
-            project=project_unit_box, x_init=[s["anytime_lam_init"]],
-            rate_scale=s["anytime_rate_scale"], grad_sq_init=s["anytime_grad_sq_init"])),
+        "oce_anytime_coco": ("coco", OCEAnytimeCOCO(C.ALPHA, threshold(), G_ell=C.G_ELL,
+                                                    G_L=C.G_L, **anytime)),
         "rucc": ("safety_only", RUCC(0.0, C.LAM_MAX, 0.0, 1.0, C.ALPHA, C.BETA, s["rucc_step"],
                                      s["rucc_lam_init"])),
         "cc": ("safety_only", CC(C.ALPHA, s["cc_eta"], cc_init)),
+        "cost_ogd": cost_ogd(),
     }
 
 

@@ -21,6 +21,10 @@ preferred-citation:
   title: "Online Conformal Risk Control with Regret Guarantees via Constrained Online Optimization"
   journal: "arXiv preprint"
   year: 2026
+  identifiers:
+    - type: doi
+      value: 10.48550/arXiv.2612.35662
+  url: "https://arxiv.org/abs/2612.35662"
   authors:
     - given-names: Christopher
       family-names: Yeh

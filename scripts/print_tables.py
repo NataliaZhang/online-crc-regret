@@ -2,7 +2,7 @@
 
     python -m scripts.print_tables
 
-  * Table 3, the coordinates of every point of Figure 1;
+  * Table 3, the coordinates of the points of Figure 1;
   * Table 6, the fraud-detection metrics;
   * the share of replications meeting the target and, for the portfolio,
     the average equity shares and constant-share comparisons;
@@ -15,18 +15,24 @@ import numpy as np
 RESULTS_DIR = Path(__file__).resolve().parents[1] / "results"
 
 NAMES = {"buffered_ogd": "Buffered OGD", "buffered_ogd_v": "Buffered OGD-V",
-         "anytime_coco": "Anytime COCO", "tightened_anytime_coco": "Tightened Anytime COCO",
-         "coco": "COCO", "cc": "CC", "rucc": "RUCC", "fixed": "Fixed lambda-hat"}
+         "anytime_coco": "A-COCO", "tightened_anytime_coco": "Tightened A-COCO",
+         "coco": "COCO", "cc": "CC", "rucc": "RUCC", "fixed": "Fixed-lambda-hat",
+         "cost_ogd": "Cost-only OGD"}
+#: (results file, title, Table 3 rows in the paper's order)
 PANELS = [
     ("manufacturing_mean", "(a) Manufacturing, mean (alpha = 0.05)",
-     ["buffered_ogd", "buffered_ogd_v", "anytime_coco", "tightened_anytime_coco", "cc"]),
+     ["buffered_ogd", "buffered_ogd_v", "anytime_coco", "tightened_anytime_coco", "cc",
+      "cost_ogd"]),
     ("manufacturing_cvar", "(b) Manufacturing, CVaR_0.95 (alpha = 0.05)",
-     ["oce_buffered_ogd", "oce_buffered_ogd_v", "oce_anytime_coco", "rucc", "cc"]),
+     ["buffered_ogd", "oce_buffered_ogd", "oce_buffered_ogd_v", "anytime_coco",
+      "oce_anytime_coco", "rucc", "cc", "cost_ogd"]),
     ("fraud", "(c) Fraud detection, mean (alpha = 5e-4)",
-     ["anytime_coco", "tightened_anytime_coco", "coco", "cc"]),
+     ["anytime_coco", "tightened_anytime_coco", "coco", "cc", "cost_ogd"]),
     ("portfolio", "(d) Portfolio, CVaR_0.85 (alpha = 0.01)",
-     ["oce_buffered_ogd", "oce_buffered_ogd_v", "oce_anytime_coco", "rucc", "fixed"]),
+     ["buffered_ogd", "oce_buffered_ogd", "oce_buffered_ogd_v", "anytime_coco",
+      "oce_anytime_coco", "rucc", "fixed", "cost_ogd"]),
 ]
+FRAUD_METHODS = ["anytime_coco", "tightened_anytime_coco", "coco", "cc", "cost_ogd"]
 
 
 def label(key):
@@ -36,6 +42,15 @@ def label(key):
 def fmt(v):
     """Four significant digits; whole numbers above 10^4."""
     return f"{v:.0f}" if abs(v) >= 1e4 else f"{v:#.4g}"
+
+
+def se(v):
+    """Standard error of the mean over replications."""
+    return v.std(ddof=1) / np.sqrt(v.size)
+
+
+def mean_se(v, decimals):
+    return f"{v.mean():.{decimals}f} ({se(v):.{decimals}f})"
 
 
 def load(stem):
@@ -64,23 +79,22 @@ def main():
     if d is not None:
         n = d["seeds"].size
         print(f"Table 6: fraud detection, means over {n} orderings "
-              "(standard errors in parentheses)")
-        print(f"  {'method':26s}{'sum ell':>22s}{'(1/T) sum L (x1e-4)':>24s}"
-              f"{'soft FPR':>10s}{'soft TPR':>10s}{'AUC':>8s}")
-        for key in ["anytime_coco", "tightened_anytime_coco", "coco", "cc"]:
+              "(standard errors in parentheses); FPR and TPR flag score >= 1/2")
+        print(f"  {'method':18s}{'sum ell':>22s}{'(1/T) sum L (x1e-4)':>22s}"
+              f"{'FPR':>16s}{'TPR':>16s}{'AUC':>16s}")
+        for key in FRAUD_METHODS:
             dec, risk = d[f"{key}/cum_decision"], d[f"{key}/risk"] * 1e4
-            se = lambda v: v.std(ddof=1) / np.sqrt(v.size)  # noqa: E731
-            print(f"  {label(key):26s}{dec.mean():>12.0f} ({se(dec):>7.0f})"
-                  f"{risk.mean():>16.2f} ({se(risk):.2f})"
-                  f"{d[key + '/soft_fpr'].mean():>10.3f}{d[key + '/soft_tpr'].mean():>10.3f}"
-                  f"{d[key + '/auc'].mean():>8.3f}")
+            print(f"  {label(key):18s}{mean_se(dec, 0 if dec.mean() >= 1e4 else 3):>22s}"
+                  f"{mean_se(risk, 2):>22s}" + "".join(
+                      f"{mean_se(d[f'{key}/{m}'], 3):>16s}" for m in ("fpr", "tpr", "auc")))
         print()
 
     d = load("portfolio")
     if d is not None:
         print("Portfolio, average equity share and the same share held constant")
         print(f"  {'method':28s}{'mean share':>12s}{'its sum ell':>14s}{'constant':>12s}")
-        for key in ["oce_buffered_ogd", "oce_buffered_ogd_v", "oce_anytime_coco", "rucc"]:
+        for key in ["oce_buffered_ogd", "oce_buffered_ogd_v", "oce_anytime_coco", "rucc",
+                    "cost_ogd"]:
             print(f"  {label(key):28s}{float(d[key + '/mean_share']):>12.2f}"
                   f"{d[key + '/cum_decision'][0]:>14.3f}"
                   f"{float(d[key + '/mean_share_decision']):>12.3f}")

@@ -14,7 +14,7 @@ from scipy.optimize import minimize_scalar
 
 
 def cvar_disutility(beta):
-    """(phi, dphi, L_phi) for phi(u) = [u]_+ / (1 - beta). `phi` is
+    """(phi, dphi, G_phi) for phi(u) = [u]_+ / (1 - beta). `phi` is
     vectorized; `dphi` returns a subgradient, 1 at the kink u = 0."""
     scale = 1.0 / (1.0 - beta)
 
@@ -36,7 +36,7 @@ class OCEThreshold:
 
     `S = [C_min, C_max]` bounds the safety loss and `gamma` is the margin of
     the restricted domain. With omega(r, s) = s + phi(r - s), W the width of
-    S_gamma, s_0 its midpoint and G_0 = max(1, L_phi - 1):
+    S_gamma, s_0 its midpoint and G_0 = max(1, G_phi - 1):
 
         z_t     = 1 - dphi(r_t - s_t)
         G_t     = sqrt(G_{t-1}^2 + z_t^2)
@@ -44,14 +44,14 @@ class OCEThreshold:
     """
 
     def __init__(self, beta, C_min, C_max, alpha, gamma):
-        self.phi, self.dphi, self.L_phi = cvar_disutility(beta)
+        self.phi, self.dphi, self.G_phi = cvar_disutility(beta)
         self.alpha = float(alpha)
         self.S_lo = float(max(C_min, alpha - gamma / beta))
         self.S_hi = float(min(C_max, alpha))
         self.W = self.S_hi - self.S_lo
         self.s0 = 0.5 * (self.S_lo + self.S_hi)
         self.s = float(self.s0)
-        self.G = float(max(1.0, self.L_phi - 1.0))
+        self.G = float(max(1.0, self.G_phi - 1.0))
         self._history = []
 
     def advance(self, r, dphi_val):

@@ -11,7 +11,8 @@ g_t = L_t - alpha (+ gamma for the tightened version):
     eta_t    = sqrt(2) D / (2 sqrt(G0 + sum_{s<=t} ||grad_s||^2))
     x_{t+1}  = Proj_X(x_t - eta_t grad_t)
 
-The queue is carried as z_t = Lambda_t Q(t), which satisfies
+Lambda_t is the rate sequence mu_t of Algorithm 1 in the paper. The queue is
+carried as z_t = Lambda_t Q(t), which satisfies
 z_t = z_{t-1} + Lambda_t gtilde_t. `rate_scale` multiplies Lambda_t
 (1 is the paper's sequence) and `grad_sq_init` is the initial value G0 of
 the AdaGrad accumulator (0 in the paper).
@@ -30,8 +31,10 @@ def rate(t, scale=1.0):
 
 
 class AnytimeCOCO:
-    """`project` is the Euclidean projection onto the decision set X, of
-    diameter `D`; `G` bounds the gradients of both f_t and g_t. `gamma > 0`
+    """`project` is the Euclidean projection onto the decision set X; `D` is
+    the normalization constant of Algorithm 1 (the diameter of X in the
+    scalar experiments, a fixed 10 in fraud detection, where X is a ball of
+    radius 100); `G` bounds the gradients of both f_t and g_t. `gamma > 0`
     gives Tightened Anytime COCO, which runs the same update on g_t + gamma."""
 
     def __init__(self, alpha, G, D, project, x_init, rate_scale=1.0, grad_sq_init=0.0,
@@ -82,13 +85,13 @@ class AnytimeCOCO:
 class OCEAnytimeCOCO:
     """Anytime COCO on the OCE surrogate g_t^phi(lambda) = s_t + phi(L_t(lambda)
     - s_t) - alpha, with the threshold s_t learned by `threshold` (an
-    `OCEThreshold`). The constants are G = max(G_ell, L_phi G_L) and D."""
+    `OCEThreshold`). The constants are G = max(G_ell, G_phi G_L) and D."""
 
     def __init__(self, alpha, threshold, G_ell, G_L, D, project, x_init, rate_scale=1.0,
                  grad_sq_init=0.0):
         self.alpha = alpha
         self.threshold = threshold
-        G = max(float(G_ell), float(threshold.L_phi * G_L))
+        G = max(float(G_ell), float(threshold.G_phi * G_L))
         self._alg = AnytimeCOCO(alpha, G, D, project, x_init, rate_scale=rate_scale,
                                 grad_sq_init=grad_sq_init)
 

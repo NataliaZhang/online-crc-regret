@@ -1,10 +1,10 @@
 """Anytime COCO and Tightened Anytime COCO (src/anytime_coco.py) against
-Algorithm 1 of the paper, run as Appendix A.1 describes: 2R replaced by the
-diameter D, the rate sequence nu_t multiplied by a constant c, and the
-AdaGrad accumulator started at a constant G0. Written out:
+Algorithm 1 of the paper, run as Appendix A.1 describes: the rate sequence
+mu_t multiplied by a constant c, and the AdaGrad accumulator started at a
+constant G0. Written out:
 
-    Q_t       = (nu_{t-1} / nu_t) Q_{t-1} + [L_t(x_t) - alpha]_+ / (2 G D),   Q_0 = 0
-    w_t       = nu_t exp(nu_t Q_t),          nu_t = c / kappa_t
+    Q_t       = (mu_{t-1} / mu_t) Q_{t-1} + [L_t(x_t) - alpha]_+ / (2 G D),   Q_0 = 0
+    w_t       = mu_t exp(mu_t Q_t),          mu_t = c / kappa_t
     s_hat_t   = (s_t + w_t r_t^+) / (2 G D), r_t^+ = grad L_t(x_t) if L_t(x_t) > alpha else 0
     eta_t     = (D / sqrt 2) / sqrt(G0 + sum_{tau <= t} ||s_hat_tau||^2)
     x_{t+1}   = Proj_Lambda(x_t - eta_t s_hat_t)
@@ -22,12 +22,12 @@ def kappa(t):
 
 def algorithm_1(steps, *, alpha, G, D, x1, project, c=1.0, G0=0.0):
     """Algorithm 1 in the paper's own variables (the queue Q_t, not the
-    implementation's z_t = nu_t Q_t). `steps` yields (s_t, L_t(x_t), r_t)."""
+    implementation's z_t = mu_t Q_t). `steps` yields (s_t, L_t(x_t), r_t)."""
     x, Q, acc, xs = np.array(x1, dtype=float), 0.0, G0, []
     for t, (s, L, r) in enumerate(steps, start=1):
-        nu_t, nu_prev = c / kappa(t), c / kappa(max(t - 1, 1))
-        Q = (nu_prev / nu_t) * Q + max(L - alpha, 0.0) / (2.0 * G * D)
-        w = nu_t * np.exp(nu_t * Q)
+        mu_t, mu_prev = c / kappa(t), c / kappa(max(t - 1, 1))
+        Q = (mu_prev / mu_t) * Q + max(L - alpha, 0.0) / (2.0 * G * D)
+        w = mu_t * np.exp(mu_t * Q)
         r_plus = r if L > alpha else np.zeros_like(r)
         s_hat = (s + w * r_plus) / (2.0 * G * D)
         acc += float(s_hat @ s_hat)
